@@ -1,0 +1,58 @@
+import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
+import { beepClient } from './beepSDKClient.js';
+export const verifyTransactionSchema = z.object({
+    receiptId: z.string().optional().describe('The receipt ID associated with the bounty to verify'),
+    invoiceId: z.string().optional().describe('The invoice ID associated with the bounty to verify'),
+});
+export const verifyTransaction = async (input) => {
+    const id = input.invoiceId || input.receiptId;
+    if (!id || id.length < 10) {
+        return {
+            content: [
+                {
+                    type: 'text',
+                    text: '❌ Invalid ID. Use full invoice/receipt ID from createBounty (must be at least 10 chars)',
+                },
+            ],
+            isError: true,
+        };
+    }
+    try {
+        const invoice = await beepClient.invoices.getInvoice(id);
+        if (invoice.status === 'paid') {
+            return {
+                content: [
+                    {
+                        type: 'text',
+                        text: `✅ Bounty payment VERIFIED!\n\nStatus: ${invoice.status}\nInvoice ID: ${invoice.id}`,
+                    },
+                ],
+                isError: false,
+            };
+        }
+        else {
+            return {
+                content: [
+                    {
+                        type: 'text',
+                        text: `⚠️ Bounty payment status: ${invoice.status}\nInvoice ID: ${invoice.id}`,
+                    },
+                ],
+                isError: false,
+            };
+        }
+    }
+    catch (error) {
+        return {
+            content: [{ type: 'text', text: `❌ Verify failed: ${error instanceof Error ? error.message : String(error)}` }],
+            isError: true,
+        };
+    }
+};
+export const verifyTransactionTool = {
+    name: 'verifyTransaction',
+    description: 'Verify a transaction using its receipt ID or invoice ID',
+    inputSchema: zodToJsonSchema(verifyTransactionSchema),
+    handler: verifyTransaction,
+};
